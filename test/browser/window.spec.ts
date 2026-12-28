@@ -408,6 +408,54 @@ test("an inline element that is its own scroller warns once", async ({ page }) =
   expect(warnings[0]).toContain("display: inline");
 });
 
+test("rows that are forms warn once", async ({ page }) => {
+  const warnings: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "warning") warnings.push(message.text());
+  });
+  const { list } = await openList(page, { tags: ["div", "form"] });
+  // Past the rows in the markup.
+  await scrollToMiddle(page);
+  await list.evaluate((host) => {
+    host.parentElement!.append(host);
+    console.warn("reconnected");
+  });
+  await expect.poll(() => warnings.at(-1)).toBe("reconnected");
+  expect(warnings).toHaveLength(2);
+  expect(warnings[0]).toContain("turbo-virtual-list: ");
+  expect(warnings[0]).toContain("form");
+});
+
+test("a row that is a form with a control named id warns", async ({ page }) => {
+  await openList(page, { tags: ["div", "form"] });
+  const warnings: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "warning") warnings.push(message.text());
+  });
+  await page.evaluate(() => {
+    const fresh = document.querySelector("#list")!.cloneNode(true) as HTMLElement;
+    fresh.querySelector("#row-2 input")!.setAttribute("name", "id");
+    document.querySelector("#list")!.replaceWith(fresh);
+  });
+  await expect.poll(() => warnings.length).toBe(1);
+  expect(warnings[0]).toContain("form");
+});
+
+test("rows that are forms warn when they are only loaded", async ({ page }) => {
+  await openList(page, { tags: ["div", "form"] });
+  const warnings: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "warning") warnings.push(message.text());
+  });
+  await page.evaluate(() => {
+    const fresh = document.querySelector("#list")!.cloneNode(true) as HTMLElement;
+    fresh.querySelector("#rows")!.replaceChildren();
+    document.querySelector("#list")!.replaceWith(fresh);
+  });
+  await expect.poll(() => warnings.length).toBe(1);
+  expect(warnings[0]).toContain("form");
+});
+
 test("rows with a vertical margin warn once", async ({ page }) => {
   const { list } = await openList(page);
   const warnings: string[] = [];
